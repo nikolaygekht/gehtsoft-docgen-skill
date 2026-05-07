@@ -1,0 +1,61 @@
+{
+  "skill_name": "docgen",
+  "evals": [
+    {
+      "id": 1,
+      "name": "scaffold-manual-only",
+      "prompt": "I'm starting a small C# utility library called `Acme.Tools` and I want to write some hand-written tutorials and conceptual articles for it as docs — no auto-generation, just narrative. Set up a docgen project under `doc/` at the repo root with one top-level group, a 'Getting Started' article, and a 'Concepts' article. The project's display title should be 'Acme.Tools Documentation'. Don't create the actual library code, just the docs scaffolding.",
+      "expected_output": "A `doc/` directory containing project.proj, project.xml (no prepare files, simplified-text-syntax=yes, help-title set, source listing src/index.ds and src/articles/), doc.bat, clean.bat, .gitignore, src/index.ds with a top-level @group key=main, and at least two articles under src/articles/ matching the requested topics with proper @ingroup=main and unique @keys.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "scaffold-csharp-auto",
+      "prompt": "Set up docgen for my C# library `MathKit` (target framework netstandard2.0, assembly at `../MathKit/bin/Debug/netstandard2.0/MathKit.dll`). I want auto-generated reference docs from the XML doc comments PLUS hand-written namespace overviews. Use the single-stage pattern. Help title is 'MathKit API Reference'. Walk me through what files to create and what placeholders to set.",
+      "expected_output": "A `doc/` directory containing the C# single-stage layout: project.proj with Scan/Raw/MakeDoc targets pointing at the correct DLL path with Mode=net80 (the safe default for netstandard2.0 per the skill's source-extraction reference; net90 is also acceptable), project.xml with src/index.ds + src/ns/ folder + src/raw/ folder in that order, prepareproject.xml referencing cs2ds template, preparesettings.xml with assembly name 'MathKit' and the correct xmldoc path, src/null.ds stub, src/index.ds with @group key=main, doc.bat, prepare.bat, clean.bat, .gitignore. The response should explain that <GenerateDocumentationFile>true</GenerateDocumentationFile> needs to be in the library's csproj and that prepare.bat runs first to populate src/raw/.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "name": "ds-namespace-overview",
+      "prompt": "I have an existing docgen project where `src/raw/` already contains auto-generated .ds files for the namespace `MathKit.Geometry`. The auto-generated `MathKit.Geometry.ds` is just `@group ... @brief= ... @end` with no description. I want to write a hand-written overview at `src/ns/MathKit.Geometry.ds` that gives the namespace a real brief and a paragraph of description, and lists the three main classes (Point, Vector, Polygon) with cross-references. Write the file.",
+      "expected_output": "A `src/ns/MathKit.Geometry.ds` file containing a single @group block with @key=MathKit.Geometry, @ingroup=main (or whatever the parent namespace group is), @brief= (a real one-sentence summary), a description paragraph, and BBCode cross-references using [clink=MathKit.Geometry.Point]Point[/clink] etc.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "name": "ds-class-with-selective-members",
+      "prompt": "Inside my docgen project I want to hand-document just the most important method of class `MathKit.Geometry.Polygon` — `Tessellate(int maxTriangles)` — with a richer example than the auto-generated raw file produces. Write the file `src/ns/MathKit.Geometry.Polygon.ds` so my hand-written docs for the class brief and the Tessellate method win, but all the OTHER members of the class (constructors, properties, etc.) are still picked up from the auto-generated `src/raw/MathKit.Geometry.Polygon.ds`.",
+      "expected_output": "A `src/ns/MathKit.Geometry.Polygon.ds` containing one @class block with @key=MathKit.Geometry.Polygon and a hand-written @brief, plus one @member block for Tessellate with a rich @example. Critically, the file must NOT contain @member blocks for other Polygon members.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "name": "scaffold-cpp-doxygen",
+      "prompt": "Set up docgen for my C++ library, MyLib, with sources in `../include/` (.h and .hpp files). I want auto-generation via doxygen. I only have C++ — no Java. Just walk me through creating the doc/ structure with appropriate files, placeholders to fill, and the build steps.",
+      "expected_output": "A `doc/` directory laid out for doxygen-driven generation: top-level project.proj/project.xml/index.ds/doc.bat referencing src/cpp/, plus a `prepare/cpp/` subdirectory containing project.proj (with ClearDoc/Doxygen/Prepare targets), prepareproject.xml referencing the doxygen2ds template with language=cpp and group=cpp, a Doxyfile with GENERATE_XML=YES, GENERATE_HTML=NO, INPUT pointing at ../../include or similar, and OUTPUT_DIRECTORY=./doxygen, prepare.bat, src/null.ds. The walkthrough should mention: setting INPUT in Doxyfile, running prepare.bat from prepare/cpp/, copying or syncing prepare/cpp/dst/*.ds into doc/src/cpp/, then running doc.bat.",
+      "files": []
+    },
+    {
+      "id": 6,
+      "name": "csharp-doc-comments",
+      "prompt": "Review and fix the C# XML doc comments in `evals/fixtures/Calc-with-flaws.cs` so the comments extract cleanly through Asm2Xml + cs2ds. Write the corrected file. Some comments are missing, some use unrecognized tags, some have parameter-name mismatches, some have incorrect cref targets. Find and fix them all.",
+      "expected_output": "A corrected version of Calc-with-flaws.cs with all of the following fixed: (1) the `<param name=\"b\">` on Add corrected to `<param name=\"y\">` to match the actual parameter; (2) the `<description>` tag on Divide replaced with the recognized `<summary>` tag (Asm2Xml only recognizes the standard C# XML doc set); (3) the `<exception cref=\"DivideByZeroError\">` on Divide corrected to reference the real type `System.DivideByZeroException`; (4) Sqrt given a `<summary>` (and ideally `<param>`/`<returns>`) so it doesn't extract with an empty brief; (5) the `<see cref=\"Factorial(5)\" />` on Factorial corrected — cref takes a member identifier with overload signature like `Factorial(int)` (or just `Factorial`), never a call expression with arguments. Other content of the file should be preserved.",
+      "files": []
+    },
+    {
+      "id": 7,
+      "name": "cpp-doxygen-comments",
+      "prompt": "Review and fix the Doxygen comments in `evals/fixtures/Point-with-flaws.h` so they extract cleanly via doxygen + doxygen2ds when used with the docgen scaffolds (Doxyfile sets `JAVADOC_AUTOBRIEF=NO` and `EXTRACT_ALL=NO`). Some comments are missing, some use unrecognized tags, some have parameter-name mismatches. Write the corrected file.",
+      "expected_output": "A corrected Point-with-flaws.h with: (1) the constructor's `@param a` corrected to `@param x` to match the parameter name; (2) `distanceTo` given an explicit `@brief` (with JAVADOC_AUTOBRIEF=NO the first sentence is NOT auto-promoted, so the brief would otherwise be empty); (3) `distanceTo`'s `@result` replaced with the recognized `@return` tag; (4) `x()` and `y()` accessors given Doxygen comments — under EXTRACT_ALL=NO they would otherwise be silently dropped from the generated docs. The existing correct content (e.g. `setCoords` with its already-recognized `@throws`) should be preserved unchanged.",
+      "files": []
+    },
+    {
+      "id": 8,
+      "name": "diagnose-shadowed-content",
+      "prompt": "I have a docgen project for `Acme.Geometry`. Auto-generation is wired up, prepare.bat ran successfully, the build completes without errors. But when I look at the rendered docs for class `Acme.Geometry.Polygon`, the `Tessellate` method shows up TWICE in the member list — once with the rich example I wrote, and once with just the auto-generated brief. My hand-written file is at `src/ns/Acme.Geometry.Polygon.ds` (see `evals/fixtures/Polygon-shadow.ds`). The auto-generated `src/raw/Acme.Geometry.Polygon.ds` declares the same method with `@key=Tessellate.7F4A2B11`. What's wrong and how do I fix it?",
+      "expected_output": "A diagnosis identifying that the hand-written `@key=Tessellate` and the auto-generated `@key=Tessellate.7F4A2B11` are different keys, so the merge mechanism treats them as TWO distinct members rather than one shadowing the other (the first-defined-wins rule only applies when keys match exactly). The fix prescription must say: open `src/raw/Acme.Geometry.Polygon.ds`, find the auto-generated `@member` for Tessellate, copy its `@key` value (`Tessellate.7F4A2B11`) verbatim into the hand-written `@member`'s `@key`. Bonus credit for explaining that the CRC suffix is signature-derived, so changing the method's parameter list will cause the suffix to change and the override to silently stop working.",
+      "files": []
+    }
+  ]
+}

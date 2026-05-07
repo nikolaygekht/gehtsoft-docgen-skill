@@ -1,0 +1,31 @@
+@class
+    @name=Polygon
+    @key=Acme.Geometry.Polygon
+    @ingroup=Acme.Geometry
+    @brief=A 2D polygon supporting tessellation.
+
+    The polygon class wraps an ordered vertex list and provides geometric queries.
+
+    @member
+        @type=method
+        @name=Tessellate
+        @key=Tessellate
+        @brief=Decomposes the polygon into triangles.
+
+        @param
+            @name=maxTriangles
+            Upper bound on triangles produced.
+        @end
+
+        @return
+            An array of triangles covering the polygon.
+        @end
+
+        @example
+            @title=Tessellating a hexagon
+            @highlight=cs
+
+            var triangles = polygon.Tessellate(maxTriangles: 8);
+        @end
+    @end
+@end
