@@ -43,9 +43,50 @@ Standard C# XML doc comments. Nothing custom. The richer the comments, the riche
 public TrajectoryResult Calculate(double angle, double velocity) { ... }
 ```
 
-Recognized tags: `<summary>`, `<remarks>`, `<param>`, `<paramref>`, `<typeparam>`, `<typeparamref>`, `<returns>`, `<exception cref>`, `<see cref>`, `<seealso cref>`, `<code>`, `<example>`, `<value>`, `<para>`, `<list>`, `<c>`. Standard set; nothing custom.
+Recognized tags: `<summary>`, `<remarks>`, `<param>`, `<paramref>`, `<typeparam>`, `<typeparamref>`, `<returns>`, `<exception cref>`, `<see cref>`, `<seealso cref>`, `<code>`, `<example>`, `<value>`, `<para>`, `<list>`, `<c>`. Standard set; nothing custom. Two caveats that bite in practice: `<remarks>` is parsed but **emitted nowhere** (its content is silently dropped), and the formatting tag `<c>` renders poorly — see "Authoring C# XML comments for docgen" below for what to write instead.
 
 `cref` arguments take a member identifier with overload signature (`Foo(int)`, `Foo`, `Bar.Baz<T>`) — never a call expression like `Foo(5)`. A bad `cref` extracts as a literal string and won't render as a link.
+
+### Authoring C# XML comments for docgen
+
+How `cs2ds` transforms a `///` comment is not obvious, and the transform has surprises that are invisible in the `.cs` source. Author with these rules so the generated `@brief`, formatting, and prose come out right. After regenerating `src/raw/`, verify against the *generated `.ds`* (and ideally the rendered HTML), not just the comment source.
+
+**1. `<summary>` → `@brief`: first paragraph is the brief, plain text only.**
+
+`cs2ds` maps the **whole `<summary>`** to `@brief`. Paragraphs inside `<summary>` are separated by a **blank `///` line**: the first paragraph becomes the one-line `@brief` (used in indexes, tooltips, member lists), and subsequent paragraphs become the detailed description body. So a multi-line summary with no blank-line break dumps *all* of it into `@brief` — noise everywhere `@brief` is shown.
+
+```csharp
+/// <summary>
+/// One short line — becomes @brief.
+///
+/// First detail paragraph. May use [c]...[/c] and &lt;see cref&gt; freely.
+///
+/// Second detail paragraph.
+/// </summary>
+```
+
+- Keep the **first line plain text** — no `[c]`, no `<see cref>`. Inline markup in the first paragraph gets pulled onto its own line and truncates the `@brief` mid-sentence. A `<see cref>` to a type outside the doc model (a BCL type like `System.Linq.Expressions.LambdaExpression`, or `bool`) renders **empty**, so the brief silently loses words. Put markup and cross-references in the detail paragraphs only.
+- **Do not use `<remarks>`** for docgen targets — `cs2ds` emits it nowhere, so the content vanishes with no warning. Fold long-form detail into summary paragraphs instead.
+
+**2. Use docgen BBCode for *formatting*, XML for *references*.** The C# XML formatting tags render poorly: `<c>...</c>` is emitted as a `[c]...[/c]` block on its own indented line (breaking the sentence across three lines), and `<i>`/`<b>` emphasis is dropped entirely. Write the docgen BBCode directly in the comment instead — it passes through `cs2ds` verbatim, stays inline, and is plain text to the C# compiler (no doc warnings):
+
+| Instead of    | Write         |
+|---------------|---------------|
+| `<c>code</c>` | `[c]code[/c]` |
+| `<i>text</i>` | `[i]text[/i]` |
+| `<b>text</b>` | `[b]text[/b]` |
+
+Keep angle brackets *inside* BBCode as XML entities so the comment stays valid XML: `[c]&lt;script&gt;[/c]`, not `[c]<script>[/c]`. `cs2ds` decodes the entities, so the output is `[c]<script>[/c]`. **Keep `<see cref>` / `<paramref>` / `<typeparamref>` as XML** — those are *references*, not formatting, and `cs2ds` turns `<see cref>` into a desirable `[clink=...]...[/clink]` link. Only the formatting tags become BBCode.
+
+**3. Never start a `///` line with `- ` or `* `.** `cs2ds` preserves your source line breaks, and docgen treats a line whose first non-whitespace character is `-` or `*` (plus a space) as a list bullet. A parenthetical dash that happens to wrap to the start of a line —
+
+```csharp
+/// ... For deeper control
+/// - notably how a parameter renders - derive a subclass and override the
+/// [c]protected virtual[/c] emit methods.
+```
+
+— renders as a stray bullet dropped into the middle of the paragraph. Keep the dash on the **end of the previous line** (`... For deeper control -` then `notably ...`) or reword. (Same gotcha applies to hand-written `.ds` — see `ds-format.md`.)
 
 The C# compiler must be set to emit the XML doc file. In the library's `.csproj`:
 

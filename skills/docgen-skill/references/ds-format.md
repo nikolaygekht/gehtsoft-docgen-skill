@@ -1,8 +1,8 @@
 # `.ds` format reference
 
-The `.ds` (documentation source) format is a custom plain-text DSL with `@`-prefixed block tags and BBCode-style inline markup. It compiles to an XML model and then through XSLT to HTML, CHM, Markdown, etc.
+The `.ds` (documentation source) format is a custom plain-text DSL with `@`-prefixed block tags and, inside the body text, a choice of two inline-formatting syntaxes: **markdown-style** markup (the newer, compact one) and **BBCode** (the original). Both are active whenever `simplified-text-syntax=yes` is set — the standing convention for these projects — and can be mixed freely. See "Inline and block formatting: markdown or BBCode" below for the markdown reference and when to prefer each. It compiles to an XML model and then through XSLT to HTML, CHM, Markdown, etc.
 
-The canonical reference for both block tags and BBCode lives in the docgen install: `doc1/src/source/dsmodel.ds` (tags) and `doc1/src/source/bbcode.ds` (BBCode), under whatever directory docgen is installed into. When `%docgen%` is set, those resolve to `%docgen%/doc1/src/source/`.
+This file is the working reference for the `.ds` block tags and inline formatting you'll use day to day. The format is stable across docgen versions; the tags and markup documented here are the full set needed for authoring and editing docs.
 
 ## Document structure
 
@@ -113,7 +113,7 @@ Useful attributes:
 @end
 ```
 
-Common attributes (full list in the canonical `dsmodel.ds`):
+Common attributes (the ones you'll use in practice):
 
 | Attribute            | Purpose                                                                         |
 |----------------------|---------------------------------------------------------------------------------|
@@ -285,6 +285,26 @@ Mermaid diagrams (docgen 0.1.30+):
 
 Other attributes: `@gray=yes` (tinted background), `@show` (`yes`/`always` to expand by default).
 
+**Indentation is trimmed per line.** docgen strips the leading whitespace of *every* line in an `@example` body — not just the common indent. Flat examples (statements all at one level) are unaffected, but any example with *relative* indentation (a method body, a loop, an `if`) collapses flush-left and becomes unreadable. To preserve indentation, mark the lines as literal one of two ways:
+
+1. **`!` line-prefix** — begin each code line with `!` (after the block's reading-indent). Everything after the `!` is preserved verbatim, including its own leading spaces. Works with `@highlight`. A blank line inside the block needs a bare `!` too.
+
+   ```
+   @example
+       @title=Generic guard
+       @highlight=cs
+      !static void M<T>(T x)
+      !{
+      !    if (x != null)
+      !        Use(x);
+      !}
+   @end
+   ```
+
+2. **Markdown fenced block** — wrap the code in a triple-backtick fence inside the `@example`.
+
+The `!` only controls whitespace: `<`/`>` inside `!` lines are still HTML-escaped correctly (raw is fine), and `&` still needs `&amp;` (see Escaping below). Always check the *rendered* block — collapsed indentation is invisible in the `.ds` source.
+
 ### `@list` / `@list-item` — bulleted or numbered list
 
 ```
@@ -298,7 +318,7 @@ Other attributes: `@gray=yes` (tinted background), `@show` (`yes`/`always` to ex
 @end
 ```
 
-For numbered lists set `@type=num` on `@list`.
+For numbered lists set `@type=num` on `@list`. (Markdown alternative: `*`/`-` bullets, `0` for numbered items — see "Inline and block formatting" below. Prefer it for new prose.)
 
 Lists can nest:
 
@@ -319,13 +339,15 @@ Lists can nest:
 
 ```
 @table
-    @width=80
+    @width=100%
     @row
         @header=yes
         @col
+            @width=30%
             Name
         @end
         @col
+            @width=70%
             Description
         @end
     @end
@@ -340,7 +362,11 @@ Lists can nest:
 @end
 ```
 
-`@width` is in percent. `@header=yes` on a row marks it as a header row.
+`@header=yes` on a row marks it as a header row.
+
+**`@width` values are emitted verbatim into the HTML `width=` attribute, so a bare number is pixels, not percent.** `@width=100` renders as `<table width="100">` — i.e. 100 pixels (content-width), almost never what you want. Always include `%` for proportional sizing: `@width=100%` for a full-width table. Set column proportions with `@width=NN%` on the `@col` cells of the **header row** only; the rest of each column follows.
+
+(Markdown alternative: a `|a|b|` table with `!` headers, ` >` for full width, and `NN%,` column widths — see "Inline and block formatting" below. Prefer it for new content; it's far more compact and avoids the pixels-vs-percent trap.)
 
 ### `@headline` — section heading
 
@@ -351,7 +377,7 @@ Lists can nest:
 @end
 ```
 
-Levels 1–4. Use sparingly inside articles for sub-sections.
+Levels 1–4. Use sparingly inside articles for sub-sections. (Markdown alternative: `#`…`####` — see "Inline and block formatting" below.)
 
 ### `@see` — see-also reference
 
@@ -363,6 +389,22 @@ Levels 1–4. Use sparingly inside articles for sub-sections.
 ```
 
 Renders as a "See also" pointer. The `@title` is optional; if omitted, the target's title is used.
+
+**Caveat (HTML template):** a run of `@see` blocks renders as a 2-column *table* whose second (description) column is empty, which looks broken — a wide blank column beside each link. For cross-article navigation, prefer ending the article with a "See also" heading and a list of links instead:
+
+```
+@headline
+    @level=2
+    See also
+@end
+@list
+    @list-item
+        [link=other-key]Other Article Title[/link]
+    @end
+@end
+```
+
+That renders as a clean `<h2>See also</h2>` followed by a `<ul>` of links.
 
 ### `@note` — callout box
 
@@ -378,6 +420,100 @@ The HTML template supports `note`, `warning`, and `quote`. Other templates may s
 ### `@import` — pull in members from another class
 
 On a `@class` block, `@import=OtherClass.Key` causes the build to copy members from the referenced class into this one (used for showing inherited members on a derived class). The parser emits `@import key X is not found` if the target doesn't exist.
+
+## Inline and block formatting: markdown or BBCode
+
+docgen supports **two** formatting syntaxes for body content, both active whenever `simplified-text-syntax=yes` is set in `<dg:common>` — the standing convention for these projects (see SKILL.md "Conventions"). They can be mixed in the same file.
+
+- **Markdown-style** — the newer, compact syntax: `**bold**`, `` `code` ``, `# heading`, `|a|b|` tables.
+- **BBCode** — the original syntax: `[b]bold[/b]`, `[c]code[/c]`, `[clink=...]`, colors, etc.
+
+**Which to use:**
+
+- **(a) Match the style already established in the project / document.** If a project's `.ds` files are written in BBCode, keep writing BBCode there; if they use markdown, use markdown. Consistency within a doc set matters more than the choice — don't mix the two styles within one document for no reason.
+- **(b) For brand-new documentation, prefer markdown.** It is more compact and natural to read and write. Reach for BBCode only for what markdown can't express (see "BBCode-only features" below).
+
+This choice is about *inline and lightweight-block* formatting (emphasis, code, links, lists, tables, headings, code blocks) inside the body of `@article` / `@class` / `@member` / `@group` and the inner text blocks. The structural skeleton is still authored with `@`-tags (`@article`, `@class`, `@member`, `@param`, `@return`, `@example`, …) — markdown or BBCode goes in the *text* of those blocks.
+
+### Markdown reference
+
+Inline:
+
+| Markdown    | Meaning        | BBCode equivalent |
+|-------------|----------------|-------------------|
+| `**text**`  | Bold           | `[b]text[/b]`     |
+| `//text//`  | Italic         | `[i]text[/i]`     |
+| `__text__`  | Underline      | `[u]text[/u]`     |
+| `~~text~~`  | Strike-through | `[s]text[/s]`     |
+| `^^text^^`  | Superscript    | `[sup]text[/sup]` |
+| `` `text` ``| Inline code    | `[c]text[/c]`     |
+
+Headings (levels 1–4; equivalent to `@headline` with `@level`):
+
+```
+# Heading 1
+## Heading 2
+### Heading 3
+#### Heading 4
+```
+
+Links:
+
+| Markdown                       | Meaning                                                              |
+|--------------------------------|---------------------------------------------------------------------|
+| `<https://example.com>`        | External URL (bare).                                                |
+| `[text](https://example.com)`  | External URL with link text.                                        |
+| `[text]key`                    | Internal cross-reference to a `@key` (article/group/class) — the markdown form of `[link=key]text[/link]`. Note: no parentheses around the key. |
+
+Lists — a line whose first non-whitespace character is `*` or `-` (plus a space) is a bullet; start a numbered list with `0`. Indent further to nest. Equivalent to `@list`/`@list-item`:
+
+```
+* First bullet
+* Second bullet
+
+0 First numbered item
+0 Second numbered item
+```
+
+(This is the same rule behind the "line-leading `- `/`* ` becomes a bullet" gotcha above — in markdown mode that behavior is *intended*; it only bites when prose accidentally wraps a dash to the start of a line.)
+
+Fenced code blocks — triple backticks plus a language id; prefix the language with `+` to render expanded or `-` to render collapsed. Equivalent to `@example` with `@highlight`:
+
+````
+```csharp
+if (a > b)
+    Console.WriteLine("A is bigger");
+```
+````
+
+A markdown fence preserves the code's own indentation, so it is the natural alternative to the `!`-prefix workaround for indented `@example` bodies (see the `@example` note above).
+
+Tables — each row is a line starting with `|`, cells separated by `|`:
+
+```
+|!,Name|Description|
+|x|The x coordinate.|
+|y|The y coordinate.|
+```
+
+- `!` immediately after the opening `|` marks the row as a header row: `|!,...|`.
+- A trailing ` >` makes the table full width: `|a|b| >`.
+- A `NN%,` prefix inside a cell sets that column's width: `|!50%,Name|50%,Description| >`.
+
+This is the compact alternative to `@table`/`@row`/`@col`. Widths take `%` here just as on `@col`; a full-width markdown table (`>`) sidesteps the `@width` pixels-vs-percent pitfall entirely.
+
+### BBCode-only features
+
+Some constructs have no markdown form — use BBCode for these even in markdown-first documents:
+
+- **Code-style API links:** `[clink=key]Name[/clink]` (a link rendered monospace). The markdown internal link `[Name]key` links but is not code-styled, so `[clink]` stays the preferred form for API references in prose.
+- **Colors:** `[red]...[/red]`, `[color=#rrggbb]...[/color]`, etc.
+- **Subscript:** `[sub]...[/sub]` (markdown has `^^...^^` for superscript but no subscript form).
+- **Images:** `[img=path]`.
+- **New-window external link:** `[eurl=https://...]text[/eurl]`.
+- **Explicit line break / nil:** `[br]`, `[nil]`.
+
+The full BBCode reference follows.
 
 ## BBCode inline markup
 
@@ -426,6 +562,36 @@ myArray[[nil]i] + 1
 ```
 
 The `[nil]` tag splits what would otherwise be a valid BBCode opener so the parser leaves it as text.
+
+**Angle brackets vs. ampersand — they are not symmetric.** `.ds` source is plain text, *not* XML, so you write `<` and `>` raw — a raw `<` is correctly escaped to `&lt;` on output, and generics like `Expression<Func<int,bool>>` render fine as literal text. But a raw `&` is mishandled:
+
+- A single raw `&` (e.g. `[c]a & b[/c]`) emits a bare, unescaped `&` in the HTML — invalid markup.
+- A double raw `&&` (e.g. `[c]a && b[/c]`, or `&&` inside an `@example`) loses one of the two ampersands — `x > 0 && x < 100` renders as `x > 0 & x < 100`. That is genuine content corruption, not just an escaping nit.
+
+So write `&` as the entity **`&amp;`** in `.ds` source — in both body text and `@example` code. docgen passes `&amp;` through verbatim and it renders as a literal `&`.
+
+| C# you want to show | Write in `.ds`            | Renders as |
+|---------------------|---------------------------|------------|
+| `a & b`             | `[c]a &amp; b[/c]`        | `a & b`    |
+| `a && b`            | `[c]a &amp;&amp; b[/c]`   | `a && b`   |
+| `x => x > 0 && y`   | `x => x > 0 &amp;&amp; y` | `x => x > 0 && y` |
+
+The cross-language rule for hand-written `.ds`: **raw `<` and `>`, but `&amp;` for `&`.** (Contrast with C# `///` comments, which *are* XML and need `&lt;` / `&gt;` / `&amp;` for all three — see `source-extraction.md`.) This corruption is invisible in the `.ds` source; verify against the rendered HTML.
+
+### Line-leading `- ` and `* ` become list bullets
+
+With `simplified-text-syntax=yes` (always set), any line whose first non-whitespace character is `-` or `*` followed by a space is treated as a **markdown-style list bullet**. This bites ordinary prose: if wrapping a sentence for a column limit pushes a mid-sentence dash to the *start* of a line, that line silently renders as a stray bullet.
+
+```
+@list-item
+    [clink=...VeryLongTypeName]VeryLongTypeName[/clink]
+    - the runtime the emitted expressions depend on; load it once.
+@end
+```
+
+Here the `- the runtime...` line renders as a *nested sub-bullet* under the item instead of as the item's text.
+
+**Never let a body line begin with `- ` or `* ` unless you intend a bullet.** Keep the dash attached to the end of the previous line (`... depend on -` then `load it once`), or reword. When you genuinely want a list, use a real `@list` / `@list-item` block. The same rule applies to the text `cs2ds` emits from C# `///` comments, because it preserves your source line breaks — see `source-extraction.md`.
 
 ## Conditional content (`@if`)
 

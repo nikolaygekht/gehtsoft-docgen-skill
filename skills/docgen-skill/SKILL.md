@@ -193,6 +193,29 @@ cd doc && dotnet build project.proj /t:MakeDoc
 
 Output lands in `doc/dst/`.
 
+### "Verify the docs before shipping"
+
+The source→`.ds`→HTML transforms have surprises that are **invisible in the source** (see the gotchas in `references/source-extraction.md` and `references/ds-format.md`). Always verify against the *generated `.ds`* and, where possible, the *rendered HTML* — not just the `///` comments or hand-written `.ds`. After a `prepare.bat` / `doc.bat` run, these cheap deterministic checks catch the common failures:
+
+```bash
+# Multi-line @brief (a C# <summary> with no blank-line paragraph break dumps everything into @brief)
+awk '/@brief=/{b=substr($0,index($0,"=")+1); getline n; gsub(/^[ \t]+/,"",n);
+     if (b!="" && n!="") print FILENAME": multi-line @brief -> "b}' src/raw/*.ds
+
+# C# formatting tags that should be docgen BBCode ([c]/[i]/[b]); leave <see cref>/<paramref> as XML
+grep -rnoE '</?(c|i|b|u)>' --include=*.cs .
+
+# Line-leading bullet markers that aren't an intentional @list (both consumed .ds and source comments)
+grep -rnE '^[[:space:]]*[-*][[:space:]]' src/index.ds src/ns/*.ds src/raw/*.ds
+grep -rnE '^[[:space:]]*///[[:space:]]*[-*][[:space:]]' --include=*.cs .
+
+# Raw & in hand-written .ds (must be &amp;, else single & emits unescaped and && loses a character)
+# uses -P (PCRE) for the negative lookahead; on macOS/BSD grep without -P, use ripgrep: rg '&(?!amp;|lt;|gt;|quot;|#)'
+grep -rPn '&(?!amp;|lt;|gt;|quot;|#)' src/index.ds src/ns/*.ds src/articles/*.ds
+```
+
+Also eyeball any `@example` with relative indentation (does it need `!`-prefixed lines?) and any run of `@see` blocks (prefer a "See also" `@headline` + `@list`).
+
 ### "Fix broken cross-references"
 
 Docgen validates `[link=key]` against defined `@key` values. The build emits errors listing keys that aren't defined. Typical causes:
@@ -205,7 +228,7 @@ Docgen validates `[link=key]` against defined `@key` values. The build emits err
 Read the relevant reference when working on the matching task. Don't load all of them at once.
 
 - `references/project-files.md` — `project.proj`, `project.xml`, `doc.bat` structure with annotated examples. Read when scaffolding or modifying the build.
-- `references/ds-format.md` — `.ds` DSL: `@group`, `@article`, `@class`, `@member`, `@param`, `@declaration`, `@example`, `@list`, `@table`, BBCode (`[b]`, `[c]`, `[link=]`, `[clink=]`, `[code]`, `[img=]`, `[eurl=]`). Read when writing or editing `.ds` content.
+- `references/ds-format.md` — `.ds` DSL: `@group`, `@article`, `@class`, `@member`, `@param`, `@declaration`, `@example`, `@list`, `@table`; the two inline-formatting syntaxes (markdown `**`/`` ` ``/`#`/`|...|` and BBCode `[b]`/`[c]`/`[link=]`/`[clink=]`/`[img=]`/`[eurl=]`) and when to use each; escaping rules. Read when writing or editing `.ds` content.
 - `references/source-extraction.md` — `Asm2Xml` (C#), `doxygen` (C++/Java), `cs2ds`/`doxygen2ds` XSLT, prepare project layout. Read when wiring auto-generation.
 
 ## Conventions
@@ -225,8 +248,9 @@ These are not enforced by the tool but are the de-facto Gehtsoft standard. Match
 ## Style for `.ds` content
 
 - Keep `@brief` to one sentence. It appears in indexes and tooltips; longer briefs make navigation noisy.
-- Use `[clink=key]name[/clink]` for API references (renders the symbol in code style); use `[link=key]text[/link]` for narrative links.
-- Use `[c]identifier[/c]` for inline code; `@example` (or `[code]...[/code]` for plain blocks) for multi-line code.
+- **Two formatting syntaxes coexist** (both enabled by `simplified-text-syntax=yes`): a compact **markdown** style and the original **BBCode**. Pick by these rules: (a) **match the style already established** in the project/document — don't mix the two within one file for no reason; (b) for **brand-new** documentation, **prefer markdown** (`**bold**`, `` `code` ``, `# heading`, `*`/`0` lists, `|a|b|` tables). Reach for BBCode for what markdown can't express — code-style API links `[clink=key]name[/clink]`, colors, `[sub]`, `[img]`, `[eurl]`. Full mapping and reference in `references/ds-format.md`.
+- Use `[clink=key]name[/clink]` for API references (renders the symbol in code style); use `[link=key]text[/link]` (or markdown `[text]key`) for narrative links.
+- For multi-line code use `@example` (or a markdown ```` ``` ````-fence) — the fence also preserves indentation, which a bare `@example` body does not.
 - Don't duplicate what auto-generation will already provide. Hand-written content earns its place by adding context, examples, or organization that the source can't.
 
 ## Diagnosing the silent merge
