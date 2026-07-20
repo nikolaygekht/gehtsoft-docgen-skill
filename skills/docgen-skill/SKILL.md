@@ -1,6 +1,6 @@
 ---
 name: docgen
-description: Author and modify documentation for projects that use Gehtsoft's docgen utility. Use this skill whenever the user mentions docgen, .ds files, the doc/ directory of a repository, project.xml or project.proj for documentation, or wants to write/edit/build/debug API documentation in any codebase that uses docgen. Also use it whenever the user asks about generating C#, C++, or Java API documentation that follows Gehtsoft conventions, even if they don't say "docgen" explicitly.
+description: Author and modify documentation for projects that use Gehtsoft's docgen utility. Use this skill whenever the user mentions docgen, .ds files, the doc/ directory of a repository, project.xml or project.proj for documentation, or wants to write/edit/build/debug API documentation in any codebase that uses docgen. Also use it whenever the user asks about generating C#, C++, or Java API documentation that follows Gehtsoft conventions, even if they don't say "docgen" explicitly. IMPORTANT: also load this skill before writing or editing C# XML-doc comments (XMLDoc / triple-slash `///` comments — `<summary>`, `<param>`, `<returns>`, `<remarks>`, `<see cref>`, `<c>`) or C++/Java doxygen comments in any repository that has a docgen `doc/` project — docgen's cs2ds/doxygen extractors have non-obvious authoring rules (the brief is only the first line of `<summary>`; use `[clink=...]` not `<see cref>`; docgen `[c]`/`[i]`/`[b]` BBCode not `<c>`/`<i>`/`<b>`; no angle brackets or `->` arrows in prose) that produce broken or truncated output if the standard MSDN/DocFX conventions are used blindly.
 ---
 
 # Gehtsoft docgen
@@ -202,8 +202,14 @@ The source→`.ds`→HTML transforms have surprises that are **invisible in the 
 awk '/@brief=/{b=substr($0,index($0,"=")+1); getline n; gsub(/^[ \t]+/,"",n);
      if (b!="" && n!="") print FILENAME": multi-line @brief -> "b}' src/raw/*.ds
 
-# C# formatting tags that should be docgen BBCode ([c]/[i]/[b]); leave <see cref>/<paramref> as XML
+# C# formatting tags that should be docgen BBCode ([c]/[i]/[b])
 grep -rnoE '</?(c|i|b|u)>' --include=*.cs .
+
+# Inline cross-refs that render inert/empty — use [clink=Namespace.Type]text[/clink]; reference params by name in prose
+grep -rnoE '<(see|paramref|typeparamref)\b' --include=*.cs .
+
+# Angle brackets / arrows / e.g./i.e. in `///` prose (spell them out: "greater than", "for example")
+grep -rnE '///.*(&lt;|&gt;|->|[^-]>[^=]|\b(e\.g\.|i\.e\.))' --include=*.cs .
 
 # Line-leading bullet markers that aren't an intentional @list (both consumed .ds and source comments)
 grep -rnE '^[[:space:]]*[-*][[:space:]]' src/index.ds src/ns/*.ds src/raw/*.ds

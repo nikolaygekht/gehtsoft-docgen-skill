@@ -43,32 +43,43 @@ Standard C# XML doc comments. Nothing custom. The richer the comments, the riche
 public TrajectoryResult Calculate(double angle, double velocity) { ... }
 ```
 
-Recognized tags: `<summary>`, `<remarks>`, `<param>`, `<paramref>`, `<typeparam>`, `<typeparamref>`, `<returns>`, `<exception cref>`, `<see cref>`, `<seealso cref>`, `<code>`, `<example>`, `<value>`, `<para>`, `<list>`, `<c>`. Standard set; nothing custom. Two caveats that bite in practice: `<remarks>` is parsed but **emitted nowhere** (its content is silently dropped), and the formatting tag `<c>` renders poorly — see "Authoring C# XML comments for docgen" below for what to write instead.
+Recognized tags: `<summary>`, `<remarks>`, `<param>`, `<paramref>`, `<typeparam>`, `<typeparamref>`, `<returns>`, `<exception cref>`, `<see cref>`, `<seealso cref>`, `<code>`, `<example>`, `<value>`, `<para>`, `<list>`, `<c>`. Standard set; nothing custom — but "recognized" is not "renders well." Several bite in practice: `<remarks>` is parsed but **emitted nowhere** (its content is silently dropped); the formatting tag `<c>` renders poorly; inline `<see cref>` renders as **inert text with no working link**; and `<paramref>` / `<typeparamref>` produce nothing useful. See "Authoring C# XML comments for docgen" below for what to write instead of each.
 
 `cref` arguments take a member identifier with overload signature (`Foo(int)`, `Foo`, `Bar.Baz<T>`) — never a call expression like `Foo(5)`. A bad `cref` extracts as a literal string and won't render as a link.
 
 ### Authoring C# XML comments for docgen
 
-How `cs2ds` transforms a `///` comment is not obvious, and the transform has surprises that are invisible in the `.cs` source. Author with these rules so the generated `@brief`, formatting, and prose come out right. After regenerating `src/raw/`, verify against the *generated `.ds`* (and ideally the rendered HTML), not just the comment source.
+`cs2ds` is **not** MSDN or DocFX. It renders its own docgen BBCode for inline markup and understands only a subset of the standard XML-doc tags; tags it doesn't understand — and raw angle brackets in prose — render wrong or break the layout. How a `///` comment transforms is not obvious from the `.cs` source, and several surprises are invisible there. Author with the rules below, then **verify against the generated `.ds`** (`src/raw/*.ds`) and, where possible, the rendered HTML — not just the comment source. The rules apply to every documented member: class, method, property, and **each enum member's** `<summary>`.
 
-**1. `<summary>` → `@brief`: first paragraph is the brief, plain text only.**
+**1. The first LINE of `<summary>` becomes the Brief; the rest of the `<summary>` becomes the Details. Keep the whole brief sentence on one line; do not wrap it.**
 
-`cs2ds` maps the **whole `<summary>`** to `@brief`. Paragraphs inside `<summary>` are separated by a **blank `///` line**: the first paragraph becomes the one-line `@brief` (used in indexes, tooltips, member lists), and subsequent paragraphs become the detailed description body. So a multi-line summary with no blank-line break dumps *all* of it into `@brief` — noise everywhere `@brief` is shown.
+`cs2ds` dumps the **whole `<summary>`** into `@brief`, then the renderer splits it at the first newline: the **first line** is shown as the Brief (the heading used in indexes, tooltips, and member lists) and **everything after that first line** becomes the Details (the description body). So if you wrap the opening sentence across two `///` lines, only its first line lands in the Brief — it is cut at the newline, mid-sentence, and the remainder is demoted into Details.
 
 ```csharp
 /// <summary>
-/// One short line — becomes @brief.
+/// One complete sentence, all on this line — this LINE is the Brief.
 ///
-/// First detail paragraph. May use [c]...[/c] and &lt;see cref&gt; freely.
+/// Everything below the first line is the Details. First detail paragraph;
+/// may use [c]...[/c] and [clink=...] freely.
 ///
 /// Second detail paragraph.
 /// </summary>
 ```
 
-- Keep the **first line plain text** — no `[c]`, no `<see cref>`. Inline markup in the first paragraph gets pulled onto its own line and truncates the `@brief` mid-sentence. A `<see cref>` to a type outside the doc model (a BCL type like `System.Linq.Expressions.LambdaExpression`, or `bool`) renders **empty**, so the brief silently loses words. Put markup and cross-references in the detail paragraphs only.
-- **Do not use `<remarks>`** for docgen targets — `cs2ds` emits it nowhere, so the content vanishes with no warning. Fold long-form detail into summary paragraphs instead.
+- Make the first `///` line after `<summary>` a **complete, standalone, plain-text sentence**. Put detail on the following lines / `<para>` blocks (which may wrap freely). Detail paragraphs are separated by a blank `///` line.
+- Keep the first line **plain text** — no `[c]`, no cross-reference. Inline markup in the brief gets pulled onto its own line and truncates it mid-sentence.
+- **Do not use `<remarks>`** — `cs2ds` emits it nowhere, so the content vanishes with no warning. Fold long-form detail into `<summary>` paragraphs instead.
+- Verify: in `src/raw/*.ds` the `@brief=` line must hold the whole sentence and the **next line must be blank** (beware CRLF — a "blank" raw line is just `\r`).
 
-**2. Use docgen BBCode for *formatting*, XML for *references*.** The C# XML formatting tags render poorly: `<c>...</c>` is emitted as a `[c]...[/c]` block on its own indented line (breaking the sentence across three lines), and `<i>`/`<b>` emphasis is dropped entirely. Write the docgen BBCode directly in the comment instead — it passes through `cs2ds` verbatim, stays inline, and is plain text to the C# compiler (no doc warnings):
+**2. Cross-references: `[clink=Namespace.Type]text[/clink]`, not `<see cref="…"/>`.** Plain `<see cref>` renders as **inert text with no working link**, and a `cref` to a type outside the doc model (a BCL type, `bool`, …) renders **empty** — silently dropping words. Write the docgen link directly instead, with a **fully qualified** target (e.g. `MyLibrary.Calculator`); the visible text goes between the tags:
+
+```csharp
+/// Consumed by [clink=MyLibrary.DrgDragTableFactory]DrgDragTableFactory[/clink].
+```
+
+Put every cross-reference in a **detail paragraph, never in the brief** (rule 1). Reference a parameter or type parameter by **name in prose** ("the specified table") rather than `<paramref>` / `<typeparamref>`, which produce nothing useful. (The `cref` on `<exception cref>` still resolves — see the `cref` syntax note above; only inline `<see cref>` is the problem.)
+
+**3. Inline code and emphasis: docgen BBCode, not the XML formatting tags.** `<c>...</c>` is emitted as a `[c]...[/c]` block on its own indented line (breaking the sentence across three lines), and `<i>`/`<b>` emphasis is dropped entirely. Write the BBCode directly — it passes through `cs2ds` verbatim, stays inline, and is plain text to the C# compiler (no doc warnings):
 
 | Instead of    | Write         |
 |---------------|---------------|
@@ -76,9 +87,11 @@ How `cs2ds` transforms a `///` comment is not obvious, and the transform has sur
 | `<i>text</i>` | `[i]text[/i]` |
 | `<b>text</b>` | `[b]text[/b]` |
 
-Keep angle brackets *inside* BBCode as XML entities so the comment stays valid XML: `[c]&lt;script&gt;[/c]`, not `[c]<script>[/c]`. `cs2ds` decodes the entities, so the output is `[c]<script>[/c]`. **Keep `<see cref>` / `<paramref>` / `<typeparamref>` as XML** — those are *references*, not formatting, and `cs2ds` turns `<see cref>` into a desirable `[clink=...]...[/clink]` link. Only the formatting tags become BBCode.
+**4. No angle brackets in prose — not even escaped.** Don't write `<`, `>`, `&lt;`, `&gt;`, or arrows like `A->B`. Write words: "A to B", "greater than", "less than or equal to". The only angle brackets in a comment are the doc-tag delimiters themselves. Keep the comment valid XML — use `&amp;` for a literal `&`. (In the rare case a `[c]` code span must contain a bracket, write it as an entity: `[c]&lt;T&gt;[/c]`, which `cs2ds` decodes back to `[c]<T>[/c]`.)
 
-**3. Never start a `///` line with `- ` or `* `.** `cs2ds` preserves your source line breaks, and docgen treats a line whose first non-whitespace character is `-` or `*` (plus a space) as a list bullet. A parenthetical dash that happens to wrap to the start of a line —
+**5. Spell out mid-sentence abbreviations.** Write "for example" / "that is" instead of `e.g.` / `i.e.` — the trailing period confuses sentence splitting and can truncate the brief.
+
+**6. Never start a `///` line with `- ` or `* `.** `cs2ds` preserves your source line breaks, and docgen treats a line whose first non-whitespace character is `-` or `*` (plus a space) as a list bullet. A parenthetical dash that happens to wrap to the start of a line —
 
 ```csharp
 /// ... For deeper control
@@ -87,6 +100,25 @@ Keep angle brackets *inside* BBCode as XML entities so the comment stays valid X
 ```
 
 — renders as a stray bullet dropped into the middle of the paragraph. Keep the dash on the **end of the previous line** (`... For deeper control -` then `notably ...`) or reword. (Same gotcha applies to hand-written `.ds` — see `ds-format.md`.)
+
+**Safe tag subset.** Only these structural tags render reliably: `<summary>`, `<para>`, `<param name="…">`, `<returns>`, `<exception cref="…">`, `<value>`. Convert inline `<see>` / `<c>` / `<i>` / `<b>` / `<paramref>` / `<typeparamref>` per rules 2–3, and reword `<list>` into prose or a `<para>` sequence.
+
+**Worked example**
+
+```csharp
+/// <summary>
+/// Synthesizes a custom drag table from a base drag curve and a coefficient-vs-speed profile.
+///
+/// The synthesized curve is [c]Cd_custom(M) = Cd_base(M) / BC(M)[/c], where [c]BC(M)[/c] is
+/// interpolated from the supplied knots.
+///
+/// Consumed by [clink=MyLibrary.DrgDragTableFactory]DrgDragTableFactory[/clink] to build a curve.
+/// </summary>
+/// <param name="baseTable">The standard drag curve to scale (for example G1 or G7).</param>
+/// <param name="bcCurve">The speed-to-coefficient knots. Order does not matter; at least one is required.</param>
+/// <returns>A custom drag table on the base curve's grid.</returns>
+public static DrgDragTable Build(DrgDragTable baseTable, BcCurve bcCurve) { ... }
+```
 
 The C# compiler must be set to emit the XML doc file. In the library's `.csproj`:
 
